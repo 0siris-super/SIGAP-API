@@ -6,6 +6,7 @@
 <title>Monitoring Perumahan Sigap Api</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,8 +24,9 @@
 
 <main class="layout">
   <section class="panel">
-    <h2>Denah perumahan</h2>
-    <svg id="map" viewBox="0 0 800 560" aria-label="Denah perumahan"></svg>
+    <h2>Peta perumahan</h2>
+    <div id="map" aria-label="Peta perumahan"></div>
+    <small id="mapNote"></small>
   </section>
   <aside class="panel side">
     <div id="listView"><h2>Daftar rumah</h2><ul id="houseList"></ul></div>
@@ -46,6 +48,7 @@
     <button id="simReset">Reset semua</button>
   </details>
 </footer>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="script.js"></script>
 </body>
