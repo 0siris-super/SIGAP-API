@@ -90,3 +90,24 @@ footer button,footer select{font:inherit;padding:4px 10px}
 .seg{display:inline-flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden}
 .seg button{font:inherit;font-weight:600;padding:6px 16px;border:0;background:#fff;color:var(--navy);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+
+/* ===== Peta nyata + pin rumah ===== */
+#map{height:min(70vh,640px);min-height:420px;background:var(--road);border-radius:8px}
+#mapNote{display:block;margin-top:8px;color:#5A6676}
+.pin-wrap{background:none;border:0}
+.pin{width:76px;height:78px;position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;font-family:Barlow,sans-serif}
+.pin .chip{background:#fff;border:1.5px solid var(--blue);border-radius:6px;padding:1px 6px;font:600 12px/1.2 Barlow,sans-serif;text-align:center;white-space:nowrap;color:var(--ink)}
+.pin .chip small{display:block;font-weight:400;font-size:10px;color:#5A6676}
+.pin .pl{position:relative;width:18px;height:18px;margin-top:3px;border-radius:50%;background:#C9D1DB;border:2px solid var(--ink)}
+.pin .pl i{position:absolute;inset:-2px;border-radius:50%;background:var(--fire);opacity:0}
+.pin .tip{width:0;height:0;margin-top:1px;border:6px solid transparent;border-top:8px solid var(--ink);border-bottom:0}
+.pin:hover .chip,.pin:focus-visible .chip,.pin.sel .chip{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.pin[data-s=fire] .pl{background:var(--fire);border-color:#7A0F1A}.pin[data-s=fire] .chip{border-color:var(--fire)}
+.pin[data-s=fire] .pl i{animation:pulse 1.1s ease-out infinite}
+@keyframes pulse{from{opacity:.7;transform:scale(1)}to{opacity:0;transform:scale(3.2)}}
+.pin[data-s=ack] .pl{background:#8A97A8}
+.pin .offtag{display:none;position:absolute;top:0;left:50%;transform:translateX(-50%);font:700 10px/1 Barlow,sans-serif;padding:3px 7px;border-radius:99px;background:#fff;border:1.5px solid #5A6676;color:#5A6676}
+.pin[data-o=off] .offtag{display:block}
+.pin[data-o=off]:not([data-s=fire]) > :not(.offtag){opacity:.6}
+.pin[data-s=fire][data-o=off] .offtag{background:var(--fire);border-color:var(--fire);color:#fff}
+.dhead a{font-weight:600;color:var(--blue)}.dhead p+p{margin-top:-8px}
