@@ -7,18 +7,22 @@ const CONFIG = {
     pass: '',
     root: 'sigapapi' // GANTI dengan kode acak milikmu, harus sama dengan TOPIC_ROOT di firmware
   },
+  map: {
+    googleKey: '',                 // isi API key Google Maps. Kosong = pakai peta cadangan (OpenStreetMap/satelit Esri)
+    mapId: 'DEMO_MAP_ID'           // untuk uji coba; untuk produksi buat Map ID sendiri di Google Cloud Console
+  },
   offlineMs: 15000,        // alat dianggap offline kalau tidak ada data baru selama sekian milidetik
   T: { tw: 40, tf: 60, sw: 300, sf: 600 } // batas waspada/kebakaran: suhu (°C) dan asap
 };
 
 /* ===== Data rumah: kode unik + posisi di denah ===== */
 const houses = [
-  { code:'SA-001', name:'Rumah 1', addr:'Blok A', x:170, y:100 },
-  { code:'SA-002', name:'Rumah 2', addr:'Blok A', x:600, y:100 },
-  { code:'SA-003', name:'Rumah 3', addr:'Blok B', x:115, y:405 },
-  { code:'SA-004', name:'Rumah 4', addr:'Blok C', x:650, y:268 },
-  { code:'SA-005', name:'Rumah 5', addr:'Blok C', x:430, y:330 },
-  { code:'SA-006', name:'Rumah 6', addr:'Blok D', x:600, y:492 }
+  { code:'SA-001', name:'Rumah 1', addr:'Marina Emas Selatan III No.17, Keputih', lat:-7.2895818, lng:112.8026105, link:'https://maps.app.goo.gl/PCJC1CYThCavUa5h7' },
+  { code:'SA-002', name:'Rumah 2', addr:'Marina Emas Selatan III Blok E No.47, Keputih', lat:-7.289876, lng:112.8030502, link:'https://maps.app.goo.gl/o99bE6nsN9gMqger6' },
+  { code:'SA-003', name:'Rumah 3', addr:'Marina Emas Selatan IV No.18, Keputih', lat:-7.2894464, lng:112.8032075, link:'https://maps.app.goo.gl/pLaR7pNNSsuihW1N6' },
+  { code:'SA-004', name:'Rumah 4', addr:'Keputih, Surabaya', lat:-7.289193, lng:112.80264, link:'https://maps.app.goo.gl/bkhac6BVdrdADPuBA' },
+  { code:'SA-005', name:'Rumah 5', addr:'Keputih, Surabaya', lat:-7.28943, lng:112.802421, link:'https://maps.app.goo.gl/3Hy4kMiex8qet5tWA' },
+  { code:'SA-006', name:'Rumah 6', addr:'Keputih, Surabaya', lat:-7.288996, lng:112.802913, link:'https://maps.app.goo.gl/dsuvRhCynefM7H7o9' }
 ].map(h => ({ ...h, temp:28, smoke:80, flame:false, lastSeen:0, ack:false, lwt:false }));
 
 const $ = s => document.querySelector(s);
@@ -38,15 +42,18 @@ const connText = h => online(h) ? 'Online' : (h.lastSeen ? 'Offline · ' + clock
 const activeFires = () => houses.filter(h => status(h) === 'fire' && !h.ack);
 let selected = null;
 
-/* ===== Bangun denah (biru) ===== */
-const blocks = [[30,30,740,135],[30,195,170,355],[250,195,520,200],[250,425,520,125]];
-$('#map').innerHTML =
-  blocks.map(b => `<rect class="block" x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" rx="6"/>`).join('') +
-  houses.map(h => `<g class="house" data-code="${h.code}" tabindex="0" role="button" aria-label="${h.name}, kode ${h.code}" transform="translate(${h.x} ${h.y})">
-    <circle class="halo" cy="-34" r="11"/><circle class="lamp" cy="-34" r="8"/>
-    <path class="roof" d="M-26 -4L0 -24L26 -4Z"/><rect class="body" x="-20" y="-4" width="40" height="28"/>
-    <g class="off"><rect x="-27" y="-65" width="54" height="15" rx="7"/><text y="-54">OFFLINE</text></g>
-    <text y="42">${h.name}</text><text class="code" y="55">${h.code}</text></g>`).join('');
+/* ===== Pin rumah di peta (lampu di atas rumah) ===== */
+const pins = {};
+let focusMap = () => {};
+houses.forEach(h => {
+  const p = document.createElement('div');
+  p.className = 'pin'; p.dataset.code = h.code; p.tabIndex = 0; p.setAttribute('role', 'button');
+  p.setAttribute('aria-label', `${h.name}, kode ${h.code}`);
+  p.innerHTML = `<div class="offtag">OFFLINE</div><div class="chip">${h.name}<small>${h.code}</small></div><div class="pl"><i></i></div><div class="tip"></div>`;
+  p.onclick = () => openDetail(h.code);
+  p.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(h.code); } };
+  pins[h.code] = p;
+});
 
 /* ===== Bangun daftar rumah (merah) ===== */
 $('#houseList').innerHTML = houses.map(h => `<li><button class="item" data-code="${h.code}">
@@ -70,7 +77,8 @@ function gauge(id, max, zones) {
 function openDetail(code) {
   selected = code; const h = get(code);
   $('#detail').innerHTML = `<button class="back">Kembali ke daftar</button>
-    <div class="dhead"><h2>${h.name}</h2><p>Kode alat ${h.code}, ${h.addr}</p></div>
+    <div class="dhead"><h2>${h.name}</h2><p>Kode alat ${h.code}, ${h.addr}</p>
+      <p><a href="${h.link}" target="_blank" rel="noopener noreferrer">Buka lokasi rumah di Google Maps</a></p></div>
     <div class="ackbox" id="ackBox" hidden><p id="ackMsg"></p>
       <button class="ack-btn" id="ackBtn" type="button" data-ack="${h.code}">Matikan status bahaya</button></div>
     <section class="card"><h3>Koneksi alat</h3>
@@ -83,7 +91,7 @@ function openDetail(code) {
       <svg viewBox="0 0 100 80"><path class="dome" d="M22 62V44a28 28 0 0 1 56 0v18Z"/><rect x="14" y="62" width="72" height="10" rx="3" fill="#1B2430"/>
       <path class="ray" d="M50 6V-2M18 18l-6-6M82 18l6-6M6 44H-2M94 44h8"/></svg>
       <div><h3>Sensor api</h3><p id="vF"></p></div></section>`;
-  $('#listView').hidden = true; $('#detail').hidden = false; render();
+  $('#listView').hidden = true; $('#detail').hidden = false; focusMap(h); render();
 }
 function closeDetail() { selected = null; $('#detail').hidden = true; $('#listView').hidden = false; render(); }
 
@@ -104,7 +112,7 @@ function render() {
 
   houses.forEach(h => {
     const s = shown(h), o = online(h) ? 'on' : 'off';
-    const g = $(`.house[data-code="${h.code}"]`), it = $(`.item[data-code="${h.code}"]`), c = it.querySelector('.conn');
+    const g = pins[h.code], it = $(`.item[data-code="${h.code}"]`), c = it.querySelector('.conn');
     g.dataset.s = s; g.dataset.o = o; g.classList.toggle('sel', h.code === selected);
     it.dataset.s = s; it.dataset.o = o; c.dataset.o = o;
     setText(it.querySelector('[data-t]'), h.temp.toFixed(0) + '°C');
@@ -211,6 +219,44 @@ $('#simFire').onclick = () => burning.add($('#simHouse').value);
 $('#simOff').onclick = () => dead.add($('#simHouse').value);
 $('#simOn').onclick = () => dead.delete($('#simHouse').value);
 $('#simReset').onclick = () => { burning.clear(); dead.clear(); };
+
+/* ===== Peta: Google Maps (kalau ada API key) atau peta cadangan Leaflet ===== */
+let lf = null;
+function leafletMap(note) {
+  setText($('#mapNote'), note);
+  if (typeof L === 'undefined') return setText($('#mapNote'), 'Pustaka peta gagal dimuat, cek koneksi internet.');
+  if (lf) lf.remove();
+  $('#map').innerHTML = '';
+  lf = L.map('map', { maxZoom: 20 });
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Imagery' });
+  sat.addTo(lf); L.control.layers({ Satelit: sat, Jalan: osm }).addTo(lf);
+  houses.forEach(h => L.marker([h.lat, h.lng], { icon: L.divIcon({ html: pins[h.code], className: 'pin-wrap', iconSize: [76, 78], iconAnchor: [38, 78] }) }).addTo(lf));
+  lf.fitBounds(houses.map(h => [h.lat, h.lng]), { padding: [70, 70], maxZoom: 19 });
+  focusMap = h => lf.panTo([h.lat, h.lng]);
+}
+function startMap() {
+  const k = CONFIG.map.googleKey;
+  if (!k) return leafletMap('Peta cadangan (OpenStreetMap/Esri). Isi CONFIG.map.googleKey untuk memakai Google Maps.');
+  window.gm_authFailure = () => leafletMap('Kunci Google Maps ditolak atau belum aktif, memakai peta cadangan.');
+  window.__gm = async () => {
+    try {
+      const { Map, LatLngBounds } = await google.maps.importLibrary('maps');
+      const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+      const map = new Map($('#map'), { center: { lat: -7.28942, lng: 112.80281 }, zoom: 19, mapTypeId: 'hybrid', mapId: CONFIG.map.mapId, streetViewControl: false });
+      const b = new LatLngBounds();
+      houses.forEach(h => { const pos = { lat: h.lat, lng: h.lng }; b.extend(pos); new AdvancedMarkerElement({ map, position: pos, content: pins[h.code] }); });
+      map.fitBounds(b, 70);
+      focusMap = h => map.panTo({ lat: h.lat, lng: h.lng });
+      setText($('#mapNote'), 'Peta: Google Maps');
+    } catch { leafletMap('Google Maps gagal dimuat, memakai peta cadangan.'); }
+  };
+  const sc = document.createElement('script');
+  sc.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(k)}&v=weekly&loading=async&callback=__gm`;
+  sc.async = true; sc.onerror = () => leafletMap('Google Maps tidak bisa dimuat, memakai peta cadangan.');
+  document.head.appendChild(sc);
+}
+startMap();
 
 /* ===== Ganti sumber data: 'mqtt' (real) atau 'demo' (simulasi) ===== */
 let timer = null, client = null, current = null;
