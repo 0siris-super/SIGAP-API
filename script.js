@@ -12,7 +12,8 @@ const CONFIG = {
     mapId: 'DEMO_MAP_ID'           // untuk uji coba; untuk produksi buat Map ID sendiri di Google Cloud Console
   },
   offlineMs: 15000,        // alat dianggap offline kalau tidak ada data baru selama sekian milidetik
-  T: { tw: 40, tf: 60, sw: 300, sf: 600 } // batas waspada/kebakaran: suhu (°C) dan asap
+  smokeMax: 1000,          // skala maksimum asap dari ESP32. Firmware sekarang 0-1000; ganti ke 1023 kalau ESP32 mengirim skala 0-1023
+  T: { tw: 40, tf: 60, sw: 300, sf: 600 } // CADANGAN: hanya dipakai kalau ESP32 belum mengirim "level" (firmware lama)
 };
 
 /* ===== Data rumah: kode unik + posisi di denah ===== */
@@ -23,7 +24,7 @@ const houses = [
   { code:'SA-004', name:'Rumah 4', addr:'Keputih, Surabaya', lat:-7.289193, lng:112.80264, link:'https://maps.app.goo.gl/bkhac6BVdrdADPuBA' },
   { code:'SA-005', name:'Rumah 5', addr:'Keputih, Surabaya', lat:-7.28943, lng:112.802421, link:'https://maps.app.goo.gl/3Hy4kMiex8qet5tWA' },
   { code:'SA-006', name:'Rumah 6', addr:'Keputih, Surabaya', lat:-7.288996, lng:112.802913, link:'https://maps.app.goo.gl/dsuvRhCynefM7H7o9' }
-].map(h => ({ ...h, temp:28, smoke:80, flame:false, lastSeen:0, ack:false, lwt:false }));
+].map(h => ({ ...h, temp:28, smoke:80, flame:false, lastSeen:0, ack:false, lwt:false, level:null, fuzzy:null }));
 
 const $ = s => document.querySelector(s);
 const get = c => houses.find(h => h.code === c);
@@ -31,9 +32,15 @@ const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const clock = ms => new Date(ms).toLocaleTimeString('id-ID');
 const label = { safe:'Aman', warn:'Waspada', fire:'Kebakaran', ack:'Ditangani' };
 
-/* status dasar dari data TERAKHIR (tetap dipakai walau alat offline) */
-const status = h => (h.flame || h.smoke >= CONFIG.T.sf || h.temp >= CONFIG.T.tf) ? 'fire'
+/* Status resmi = hasil fuzzy dari ESP32 ("level": 0/1/2 atau safe/warn/fire). Dashboard TIDAK menghitung sendiri.
+   Ambang suhu/asap di CONFIG.T hanya cadangan kalau ESP32 belum mengirim level. Tetap dipakai walau alat offline (data terakhir). */
+const LV = { 0:'safe', 1:'warn', 2:'fire', safe:'safe', aman:'safe', warn:'warn', waspada:'warn', fire:'fire', bahaya:'fire', kebakaran:'fire' };
+const lvl = v => v == null ? null : (LV[String(v).toLowerCase()] || null);
+const fromDevice = h => h.level != null;
+const legacy = h => (h.flame || h.smoke >= CONFIG.T.sf || h.temp >= CONFIG.T.tf) ? 'fire'
   : (h.smoke >= CONFIG.T.sw || h.temp >= CONFIG.T.tw) ? 'warn' : 'safe';
+const status = h => h.level || legacy(h);
+const smokeZones = () => { const M = CONFIG.smokeMax; return [[0, M*.3, '#2F8F5B'], [M*.3, M*.6, '#D98A0B'], [M*.6, M, '#D62839']]; };
 /* status yang ditampilkan: kebakaran yang sudah dimatikan dari web tampil sebagai "Ditangani" */
 const shown = h => { const s = status(h); return (s === 'fire' && h.ack) ? 'ack' : s; };
 /* online = ada data baru dalam offlineMs DAN broker tidak mengumumkan alat putus (LWT) */
@@ -83,9 +90,11 @@ function openDetail(code) {
       <button class="ack-btn" id="ackBtn" type="button" data-ack="${h.code}">Matikan status bahaya</button></div>
     <section class="card"><h3>Koneksi alat</h3>
       <p class="read"><b id="vC"></b></p><small id="vCt"></small></section>
+    <section class="card"><h3>Keputusan fuzzy (ESP32)</h3>
+      <p class="read"><b id="vZ"></b></p><small id="vZs"></small></section>
     <section class="card"><h3>Suhu (DHT22)</h3>${gauge('nT',100,[[0,40,'#2F8F5B'],[40,60,'#D98A0B'],[60,100,'#D62839']])}
       <p class="read"><b id="vT"></b> °C</p></section>
-    <section class="card"><h3>Asap (MQ-2)</h3>${gauge('nS',1000,[[0,300,'#2F8F5B'],[300,600,'#D98A0B'],[600,1000,'#D62839']])}
+    <section class="card"><h3>Asap (MQ-2)</h3>${gauge('nS',CONFIG.smokeMax,smokeZones())}
       <p class="read"><b id="vS"></b></p></section>
     <section class="card alarm" id="alarm">
       <svg viewBox="0 0 100 80"><path class="dome" d="M22 62V44a28 28 0 0 1 56 0v18Z"/><rect x="14" y="62" width="72" height="10" rx="3" fill="#1B2430"/>
@@ -133,12 +142,14 @@ function render() {
   if (selected) {
     const h = get(selected), on = online(h), st = status(h);
     $('#nT').style.transform = `rotate(${Math.min(Math.max(h.temp / 100, 0), 1) * 180}deg)`;
-    $('#nS').style.transform = `rotate(${Math.min(Math.max(h.smoke / 1000, 0), 1) * 180}deg)`;
+    $('#nS').style.transform = `rotate(${Math.min(Math.max(h.smoke / CONFIG.smokeMax, 0), 1) * 180}deg)`;
     setText($('#vT'), h.temp.toFixed(1)); setText($('#vS'), h.smoke.toFixed(0));
     $('#alarm').classList.toggle('on', h.flame);
     setText($('#vF'), (h.flame ? 'Api terdeteksi' : 'Tidak terdeteksi api') + (on ? '' : ' (data terakhir)'));
     $('#vC').dataset.o = on ? 'on' : 'off'; setText($('#vC'), on ? 'Online' : 'Offline');
     setText($('#vCt'), h.lastSeen ? 'Data terakhir diterima ' + clock(h.lastSeen) : 'Belum ada data dari alat');
+    setText($('#vZ'), h.fuzzy != null ? h.fuzzy.toFixed(0) + ' / 100' : '-');
+    setText($('#vZs'), (fromDevice(h) ? 'Status dari ESP32: ' : 'Status dihitung dashboard (ESP32 belum mengirim level): ') + label[st]);
     $('#ackBox').hidden = st !== 'fire';
     $('#ackBox').classList.toggle('done', h.ack);
     $('#ackBtn').hidden = h.ack;
@@ -190,7 +201,7 @@ function startMqtt() {
     if (!h) return;
     if (kind === 'status') { h.lwt = txt === 'offline'; render(); }      // "offline" dari LWT = alat putus
     else if (kind === 'data') {
-      try { const d = JSON.parse(txt); updateHouse(code, { temp:+d.temp, smoke:+d.smoke, flame:!!d.flame }); }
+      try { const d = JSON.parse(txt); updateHouse(code, { temp:+d.temp, smoke:+d.smoke, flame:!!d.flame, level:lvl(d.level), fuzzy:d.fuzzy == null ? null : +d.fuzzy }); }
       catch { console.warn('Data tidak valid:', txt); }
     }
   });
@@ -199,6 +210,11 @@ function startMqtt() {
 
 /* ===== Sumber data: simulasi ===== */
 const burning = new Set(), dead = new Set();
+/* Simulasi MENIRU ESP32: menghitung skor 0-100 + level, lalu dikirim ke dashboard seperti data asli */
+function simFuzzy(h) {
+  if (h.flame) return 100;
+  return Math.min(100, Math.max(0, (h.temp - 30) / 40 * 50) + h.smoke / CONFIG.smokeMax * 60);
+}
 function tick() {
   const now = Date.now();
   houses.forEach(h => {
@@ -212,6 +228,7 @@ function tick() {
       h.temp += (28 - h.temp) * .3 + (Math.random() - .5);
       h.smoke += (80 - h.smoke) * .3 + (Math.random() - .5) * 10; h.flame = false;
     }
+    h.fuzzy = simFuzzy(h); h.level = h.fuzzy >= 70 ? 'fire' : h.fuzzy >= 35 ? 'warn' : 'safe';
   });
   render();
 }
@@ -264,7 +281,7 @@ function setMode(m) {
   if (timer) { clearInterval(timer); timer = null; }
   if (client) { client.end(true); client = null; }
   current = m;
-  houses.forEach(h => Object.assign(h, { temp:28, smoke:80, flame:false, lastSeen:0, ack:false, lwt:false }));  // buang data mode sebelumnya
+  houses.forEach(h => Object.assign(h, { temp:28, smoke:80, flame:false, lastSeen:0, ack:false, lwt:false, level:null, fuzzy:null }));  // buang data mode sebelumnya
   burning.clear(); dead.clear(); selected = null; $('#detail').hidden = true; $('#listView').hidden = false;
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
   $('#simBox').hidden = m !== 'demo';
