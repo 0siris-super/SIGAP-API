@@ -12,7 +12,7 @@ const CONFIG = {
     mapId: 'DEMO_MAP_ID'           // untuk uji coba; untuk produksi buat Map ID sendiri di Google Cloud Console
   },
   offlineMs: 15000,        // alat dianggap offline kalau tidak ada data baru selama sekian milidetik
-  smokeMax: 1000,          // skala maksimum asap dari ESP32. Firmware sekarang 0-1000; ganti ke 1023 kalau ESP32 mengirim skala 0-1023
+  smokeMax: 1023,          // skala maksimum asap dari ESP32 (fuzzy memakai 0-1023)
   T: { tw: 40, tf: 60, sw: 300, sf: 600 } // CADANGAN: hanya dipakai kalau ESP32 belum mengirim "level" (firmware lama)
 };
 
@@ -211,9 +211,23 @@ function startMqtt() {
 /* ===== Sumber data: simulasi ===== */
 const burning = new Set(), dead = new Set();
 /* Simulasi MENIRU ESP32: menghitung skor 0-100 + level, lalu dikirim ke dashboard seperti data asli */
-function simFuzzy(h) {
-  if (h.flame) return 100;
-  return Math.min(100, Math.max(0, (h.temp - 30) / 40 * 50) + h.smoke / CONFIG.smokeMax * 60);
+const mAman = x => x <= 300 ? 1 : x < 400 ? (400 - x) / 100 : 0;
+const mSiaga = x => (x <= 300 || x >= 716) ? 0 : x <= 508 ? (x - 300) / 208 : (716 - x) / 208;
+const mBahaya = x => x <= 600 ? 0 : x < 716 ? (x - 600) / 116 : 1;
+const mRendah = t => t <= 35 ? 1 : t < 40 ? (40 - t) / 5 : 0;
+const mSedang = t => (t <= 35 || t >= 56) ? 0 : t <= 45.5 ? (t - 35) / 10.5 : (56 - t) / 10.5;
+const mTinggi = t => t <= 50 ? 0 : t < 56 ? (t - 50) / 6 : 1;
+const FZ = [[[10,50,100],[100,100,100]], [[50,50,100],[100,100,100]], [[100,100,100],[100,100,100]]];
+function simFuzzy(h) {   // sama dengan fuzzy di firmware ESP32 (Sugeno, 18 aturan)
+  const r2 = x => Math.round(x * 100) / 100;
+  const sm = [mAman(h.smoke), mSiaga(h.smoke), mBahaya(h.smoke)].map(r2);
+  const tp = [mRendah(h.temp), mSedang(h.temp), mTinggi(h.temp)].map(r2);
+  const fl = h.flame ? [0, 1] : [1, 0];
+  let num = 0, den = 0;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 3; k++) {
+    const w = Math.min(sm[i], fl[j], tp[k]); num += w * FZ[i][j][k]; den += w;
+  }
+  return den > 0 ? num / den : 10;
 }
 function tick() {
   const now = Date.now();
