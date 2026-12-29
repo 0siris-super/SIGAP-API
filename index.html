@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="alertTop" class="alert" role="alert" hidden><strong>ALERT!!!</strong><span></span><button class="ack-btn" type="button">Matikan status bahaya</button></div>
+<div id="alertTop" class="alert" role="alert" hidden><strong>ALERT!!!</strong><span></span><button class="ack-btn" type="button">Stop alert &amp; suara</button></div>
 
 <header class="topbar">
   <div class="logo-slot"><img src="assets/logo-kiri.png" alt="Logo kiri" onload="this.parentNode.classList.add('has-img')" onerror="this.remove()"></div>
@@ -20,7 +20,8 @@
 
 <div class="modebar"><span>Sumber data</span>
   <div class="seg"><button type="button" data-mode="mqtt">Data real (HiveMQ)</button><button type="button" data-mode="demo">Simulasi</button></div>
-  <small id="modeNote"></small></div>
+  <small id="modeNote"></small>
+  <button type="button" id="soundBtn" class="soundbtn"></button></div>
 
 <main class="layout">
   <section class="panel">
@@ -34,7 +35,7 @@
   </aside>
 </main>
 
-<div id="alertBottom" class="alert" role="alert" hidden><strong>ALERT!!!</strong><span></span><button class="ack-btn" type="button">Matikan status bahaya</button></div>
+<div id="alertBottom" class="alert" role="alert" hidden><strong>ALERT!!!</strong><span></span><button class="ack-btn" type="button">Stop alert &amp; suara</button></div>
 
 <footer>
   <span id="conn"></span>
