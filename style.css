@@ -111,3 +111,7 @@ footer button,footer select{font:inherit;padding:4px 10px}
 .pin[data-o=off]:not([data-s=fire]) > :not(.offtag){opacity:.6}
 .pin[data-s=fire][data-o=off] .offtag{background:var(--fire);border-color:var(--fire);color:#fff}
 .dhead a{font-weight:600;color:var(--blue)}.dhead p+p{margin-top:-8px}
+
+/* ===== Tombol suara alarm ===== */
+.soundbtn{margin-left:auto;font:inherit;font-weight:600;padding:6px 14px;border-radius:8px;border:1px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
+.soundbtn.need{background:var(--fire);border-color:var(--fire);color:#fff;animation:flash 1s steps(2) infinite}
