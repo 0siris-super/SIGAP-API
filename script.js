@@ -12,6 +12,11 @@ const CONFIG = {
     mapId: 'DEMO_MAP_ID'           // untuk uji coba; untuk produksi buat Map ID sendiri di Google Cloud Console
   },
   offlineMs: 15000,        // alat dianggap offline kalau tidak ada data baru selama sekian milidetik
+  sound: {
+    dir: 'assets/sound/',   // folder suara di repo. File per rumah: rumah-1.mp3, rumah-2.mp3, ... rumah-6.mp3
+    ext: 'mp3',             // mp3, ogg, atau wav (ganti di sini kalau format filemu berbeda)
+    volume: 1               // 0 sampai 1
+  },
   smokeMax: 1023,          // skala maksimum asap dari ESP32 (fuzzy memakai 0-1023)
   T: { tw: 40, tf: 60, sw: 300, sf: 600 } // CADANGAN: hanya dipakai kalau ESP32 belum mengirim "level" (firmware lama)
 };
@@ -24,7 +29,7 @@ const houses = [
   { code:'SA-004', name:'Rumah 4', addr:'Keputih, Surabaya', lat:-7.289193, lng:112.80264, link:'https://maps.app.goo.gl/bkhac6BVdrdADPuBA' },
   { code:'SA-005', name:'Rumah 5', addr:'Keputih, Surabaya', lat:-7.28943, lng:112.802421, link:'https://maps.app.goo.gl/3Hy4kMiex8qet5tWA' },
   { code:'SA-006', name:'Rumah 6', addr:'Keputih, Surabaya', lat:-7.288996, lng:112.802913, link:'https://maps.app.goo.gl/dsuvRhCynefM7H7o9' }
-].map(h => ({ ...h, temp:28, smoke:80, flame:false, lastSeen:0, ack:false, lwt:false, level:null, fuzzy:null }));
+].map((h, i) => ({ ...h, sound: `${CONFIG.sound.dir}rumah-${i + 1}.${CONFIG.sound.ext}`, temp:28, smoke:80, flame:false, lastSeen:0, ack:false, lwt:false, level:null, fuzzy:null }));
 
 const $ = s => document.querySelector(s);
 const get = c => houses.find(h => h.code === c);
@@ -87,7 +92,7 @@ function openDetail(code) {
     <div class="dhead"><h2>${h.name}</h2><p>Kode alat ${h.code}, ${h.addr}</p>
       <p><a href="${h.link}" target="_blank" rel="noopener noreferrer">Buka lokasi rumah di Google Maps</a></p></div>
     <div class="ackbox" id="ackBox" hidden><p id="ackMsg"></p>
-      <button class="ack-btn" id="ackBtn" type="button" data-ack="${h.code}">Matikan status bahaya</button></div>
+      <button class="ack-btn" id="ackBtn" type="button" data-ack="${h.code}">Stop alert &amp; suara</button></div>
     <section class="card"><h3>Koneksi alat</h3>
       <p class="read"><b id="vC"></b></p><small id="vCt"></small></section>
     <section class="card"><h3>Keputusan fuzzy (ESP32)</h3>
@@ -109,7 +114,7 @@ function ackFire(codes) {
   const targets = codes.map(get).filter(h => h && status(h) === 'fire' && !h.ack);
   if (!targets.length) return;
   const names = targets.map(h => h.name).join(', ');
-  if (!confirm(`Matikan status bahaya untuk ${names}?\nStatus akan aktif lagi otomatis kalau terjadi kebakaran baru.`)) return;
+  if (!confirm(`Stop alert dan suara untuk ${names}?\nStatus akan aktif lagi otomatis kalau terjadi kebakaran baru.`)) return;
   targets.forEach(h => { h.ack = true; });
   render();
 }
@@ -157,6 +162,7 @@ function render() {
       ? 'Status bahaya dimatikan. Akan aktif lagi otomatis kalau terjadi kebakaran baru.'
       : 'Status bahaya aktif' + (on ? '.' : '. Alat offline, ini data terakhir sebelum alat terputus.'));
   }
+  syncSound();
 }
 
 /* ===== Interaksi ===== */
@@ -176,6 +182,7 @@ document.addEventListener('keydown', e => {
 function updateHouse(code, data) {
   const h = get(code); if (!h) return;
   const { ts, ...vals } = data;
+  if ('level' in vals) vals.level = lvl(vals.level);   // terima 0/1/2 atau teks
   Object.assign(h, vals);
   h.lwt = false;
   h.lastSeen = ts ? (ts < 1e12 ? ts * 1000 : ts) : Date.now();
@@ -250,6 +257,67 @@ $('#simFire').onclick = () => burning.add($('#simHouse').value);
 $('#simOff').onclick = () => dead.add($('#simHouse').value);
 $('#simOn').onclick = () => dead.delete($('#simHouse').value);
 $('#simReset').onclick = () => { burning.clear(); dead.clear(); };
+
+/* ===== Suara alarm per rumah =====
+   Rumah N terbakar -> memutar assets/sound/rumah-N.mp3 (diulang). Kalau beberapa rumah terbakar, suaranya bergantian satu per satu.
+   Tombol "Stop alert & suara" menghentikan suara rumah yang di-stop. Kalau file suara tidak ada, dipakai sirene bawaan. */
+const SILENT = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+const snd = { audio: new Audio(), ctx: null, unlocked: false, muted: false, siren: null };
+let playingCode = null;
+const soundActive = () => houses.filter(h => status(h) === 'fire' && !h.ack);
+
+function stopSiren() {
+  const x = snd.siren; if (!x) return;
+  clearInterval(x.t); clearTimeout(x.adv); try { x.o.stop(); } catch {} snd.siren = null;
+}
+function startSiren(h) {                         // cadangan kalau file suara tidak ditemukan
+  if (snd.siren || !snd.ctx) return;
+  const o = snd.ctx.createOscillator(), g = snd.ctx.createGain(), base = 500 + houses.indexOf(h) * 70;
+  o.type = 'square'; g.gain.value = .15 * CONFIG.sound.volume; o.frequency.value = base;
+  o.connect(g); g.connect(snd.ctx.destination); o.start();
+  let hi = false;
+  snd.siren = { o, t: setInterval(() => { hi = !hi; o.frequency.value = hi ? base * 1.5 : base; }, 400) };
+  if (soundActive().length > 1) snd.siren.adv = setTimeout(advance, 6000);
+}
+function stopSound() { const a = snd.audio; a.onended = null; a.onerror = null; a.pause(); playingCode = null; stopSiren(); }
+function advance() {                             // pindah ke rumah berikutnya yang masih terbakar
+  const codes = soundActive().map(h => h.code);
+  if (!codes.length) return stopSound();
+  playHouse(codes[(codes.indexOf(playingCode) + 1) % codes.length]);
+}
+function playHouse(code) {
+  const h = get(code), a = snd.audio;
+  stopSiren(); playingCode = code;
+  a.onended = advance; a.onerror = () => startSiren(h);
+  a.src = h.sound; a.loop = soundActive().length === 1; a.volume = CONFIG.sound.volume;
+  const p = a.play();
+  if (p && p.catch) p.catch(e => { if (e.name === 'NotAllowedError') snd.unlocked = false; else startSiren(h); });
+}
+function syncSound() {
+  const codes = soundActive().map(h => h.code);
+  if (!codes.length || snd.muted) { if (playingCode) stopSound(); }
+  else if (snd.unlocked) {
+    if (playingCode && codes.includes(playingCode)) { snd.audio.loop = codes.length === 1; if (snd.audio.paused && !snd.siren) playHouse(playingCode); }
+    else playHouse(codes[0]);
+  }
+  updateSoundBtn(codes.length > 0);
+}
+function updateSoundBtn(fire) {
+  const b = $('#soundBtn'); if (!b) return;
+  b.classList.toggle('need', fire && !snd.unlocked && !snd.muted);
+  setText(b, !snd.unlocked ? (fire ? 'KLIK UNTUK MENGAKTIFKAN SUARA ALARM' : 'Aktifkan suara alarm')
+    : snd.muted ? 'Suara alarm: MATI (klik untuk menyalakan)' : 'Suara alarm: AKTIF (klik untuk mematikan)');
+}
+/* Browser melarang suara otomatis sebelum pengguna berinteraksi. Klik/ketik apa saja di halaman membuka kunci ini. */
+function unlockSound() {
+  if (snd.unlocked) return;
+  try { snd.ctx = snd.ctx || new (window.AudioContext || window.webkitAudioContext)(); snd.ctx.resume(); } catch {}
+  const a = snd.audio; a.muted = true; a.src = SILENT;
+  const p = a.play();
+  if (p && p.then) p.then(() => { a.pause(); a.muted = false; snd.unlocked = true; syncSound(); }).catch(() => { a.muted = false; });
+}
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, unlockSound, { passive: true }));
+$('#soundBtn').onclick = () => { if (!snd.unlocked) return; snd.muted = !snd.muted; syncSound(); };
 
 /* ===== Peta: Google Maps (kalau ada API key) atau peta cadangan Leaflet ===== */
 let lf = null;
