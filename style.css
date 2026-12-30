@@ -115,3 +115,7 @@ footer button,footer select{font:inherit;padding:4px 10px}
 /* ===== Tombol suara alarm ===== */
 .soundbtn{margin-left:auto;font:inherit;font-weight:600;padding:6px 14px;border-radius:8px;border:1px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
 .soundbtn.need{background:var(--fire);border-color:var(--fire);color:#fff;animation:flash 1s steps(2) infinite}
+
+/* ===== Waspada = kuning (belum alarm) ===== */
+.pin[data-s=warn] .pl{background:var(--warn);border-color:#8A5A00}.pin[data-s=warn] .chip{border-color:var(--warn)}
+#vZ[data-s=safe]{color:var(--safe)}#vZ[data-s=warn]{color:var(--warn)}#vZ[data-s=fire]{color:var(--fire)}
