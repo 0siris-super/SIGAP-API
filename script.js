@@ -39,12 +39,14 @@ const label = { safe:'Aman', warn:'Waspada', fire:'Kebakaran', ack:'Ditangani' }
 
 /* Status resmi = hasil fuzzy dari ESP32 ("level": 0/1/2 atau safe/warn/fire). Dashboard TIDAK menghitung sendiri.
    Ambang suhu/asap di CONFIG.T hanya cadangan kalau ESP32 belum mengirim level. Tetap dipakai walau alat offline (data terakhir). */
-const LV = { 0:'safe', 1:'warn', 2:'fire', safe:'safe', aman:'safe', warn:'warn', waspada:'warn', fire:'fire', bahaya:'fire', kebakaran:'fire' };
+const LV = { 0:'safe', 1:'warn', 2:'fire', 10:'safe', 50:'warn', 100:'fire', safe:'safe', aman:'safe', warn:'warn', waspada:'warn', fire:'fire', bahaya:'fire', kebakaran:'fire' };
 const lvl = v => v == null ? null : (LV[String(v).toLowerCase()] || null);
-const fromDevice = h => h.level != null;
+const fromDevice = h => h.level != null || h.fuzzy != null;
+/* batas keputusan fuzzy Sugeno (sama dengan ESP32): <35 Aman, 35-<70 Waspada (kuning, TANPA alarm), >=70 Kebakaran (alarm) */
+const fromScore = z => z >= 70 ? 'fire' : z >= 35 ? 'warn' : 'safe';
 const legacy = h => (h.flame || h.smoke >= CONFIG.T.sf || h.temp >= CONFIG.T.tf) ? 'fire'
   : (h.smoke >= CONFIG.T.sw || h.temp >= CONFIG.T.tw) ? 'warn' : 'safe';
-const status = h => h.level || legacy(h);
+const status = h => h.level || (h.fuzzy != null ? fromScore(h.fuzzy) : legacy(h));   // level ESP32 > skor fuzzy > ambang cadangan
 const smokeZones = () => { const M = CONFIG.smokeMax; return [[0, M*.3, '#2F8F5B'], [M*.3, M*.6, '#D98A0B'], [M*.6, M, '#D62839']]; };
 /* status yang ditampilkan: kebakaran yang sudah dimatikan dari web tampil sebagai "Ditangani" */
 const shown = h => { const s = status(h); return (s === 'fire' && h.ack) ? 'ack' : s; };
@@ -153,7 +155,7 @@ function render() {
     setText($('#vF'), (h.flame ? 'Api terdeteksi' : 'Tidak terdeteksi api') + (on ? '' : ' (data terakhir)'));
     $('#vC').dataset.o = on ? 'on' : 'off'; setText($('#vC'), on ? 'Online' : 'Offline');
     setText($('#vCt'), h.lastSeen ? 'Data terakhir diterima ' + clock(h.lastSeen) : 'Belum ada data dari alat');
-    setText($('#vZ'), h.fuzzy != null ? h.fuzzy.toFixed(0) + ' / 100' : '-');
+    setText($('#vZ'), h.fuzzy != null ? h.fuzzy.toFixed(0) + ' / 100' : '-'); $('#vZ').dataset.s = st;
     setText($('#vZs'), (fromDevice(h) ? 'Status dari ESP32: ' : 'Status dihitung dashboard (ESP32 belum mengirim level): ') + label[st]);
     $('#ackBox').hidden = st !== 'fire';
     $('#ackBox').classList.toggle('done', h.ack);
